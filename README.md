@@ -4,14 +4,14 @@
 
 <h1 align="center">Synodos</h1>
 
-<p align="center"><strong>Intelligence for multi-speaker conversations captured through a shared microphone.</strong></p>
+<p align="center"><strong>Local-first intelligence for multi-speaker meetings captured through a shared microphone.</strong></p>
 
 <p align="center">
-  A local-first AI meeting platform for understanding multi-speaker conversations from a shared audio source.
+  Real-time multilingual transcription, calibrated probabilistic speaker attribution, and evidence-linked meeting knowledge.
 </p>
 
 <p align="center">
-  <a href="#why-synodos">Overview</a> ·
+  <a href="#the-engineering-problem">Overview</a> ·
   <a href="#capabilities">Capabilities</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#model-stack">Models</a> ·
@@ -20,31 +20,17 @@
 </p>
 
 <p align="center">
-  <img alt="Local first" src="https://img.shields.io/badge/Local--first-AI-EB7100?style=flat-square" />
-  <img alt="Shared audio" src="https://img.shields.io/badge/Audio-Shared%20source-BC6C25?style=flat-square" />
-  <img alt="10 speech languages" src="https://img.shields.io/badge/Languages-10-D97B23?style=flat-square" />
-  <img alt="Whisper large-v3" src="https://img.shields.io/badge/Whisper-large--v3-5E5AA8?style=flat-square" />
-  <img alt="faster-whisper" src="https://img.shields.io/badge/faster--whisper-ASR-5557AD?style=flat-square" />
-  <img alt="Qwen3-ASR 1.7B" src="https://img.shields.io/badge/Qwen3--ASR-1.7B-6B52AC?style=flat-square" />
-  <img alt="FunASR" src="https://img.shields.io/badge/FunASR-Speech-9959B6?style=flat-square" />
-  <img alt="CAM++" src="https://img.shields.io/badge/CAM%2B%2B-Voiceprints-B85B79?style=flat-square" />
-  <img alt="Nemotron 3" src="https://img.shields.io/badge/Nemotron-3-76B900?style=flat-square&logo=nvidia&logoColor=white" />
-  <img alt="ECAPA-TDNN" src="https://img.shields.io/badge/ECAPA--TDNN-Speaker%20verification-8D64A4?style=flat-square" />
-  <img alt="PyTorch" src="https://img.shields.io/badge/PyTorch-2.7-EE4C2C?style=flat-square&logo=pytorch&logoColor=white" />
-  <img alt="CUDA" src="https://img.shields.io/badge/CUDA-GPU-76B900?style=flat-square&logo=nvidia&logoColor=white" />
-  <img alt="Ollama" src="https://img.shields.io/badge/Ollama-Local%20LLMs-202020?style=flat-square" />
-  <img alt="Saluki 27B" src="https://img.shields.io/badge/Saluki-27B-6B4D3C?style=flat-square" />
-  <img alt="Argos Translate" src="https://img.shields.io/badge/Argos-Translate-317B95?style=flat-square" />
   <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" />
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" />
-  <img alt="WebSocket" src="https://img.shields.io/badge/WebSocket-Realtime-3F697B?style=flat-square" />
-  <img alt="Vue 3" src="https://img.shields.io/badge/Vue-3-42B883?style=flat-square&logo=vuedotjs&logoColor=white" />
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" />
-  <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white" />
+  <img alt="Vue 3 + TypeScript" src="https://img.shields.io/badge/Vue%203-TypeScript-42B883?style=flat-square&logo=vuedotjs&logoColor=white" />
   <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white" />
-  <img alt="uv" src="https://img.shields.io/badge/uv-Python%20packages-6655AA?style=flat-square" />
-  <img alt="pnpm" src="https://img.shields.io/badge/pnpm-Package%20manager-F69220?style=flat-square&logo=pnpm&logoColor=white" />
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-444444?style=flat-square" /></a>
+  <br />
+  <img alt="Whisper large-v3" src="https://img.shields.io/badge/Whisper-large--v3-5E5AA8?style=flat-square" />
+  <img alt="CAM++ VBx-HMM" src="https://img.shields.io/badge/CAM%2B%2B-VBx--HMM-B85B79?style=flat-square" />
+  <img alt="Nemotron 3" src="https://img.shields.io/badge/Nemotron-3-76B900?style=flat-square&logo=nvidia&logoColor=white" />
+  <img alt="PyTorch + CUDA" src="https://img.shields.io/badge/PyTorch-CUDA-EE4C2C?style=flat-square&logo=pytorch&logoColor=white" />
+  <img alt="Ollama Local LLMs" src="https://img.shields.io/badge/Ollama-Local%20LLMs-202020?style=flat-square" />
 </p>
 
 ---
@@ -59,7 +45,7 @@ Synodos is designed around this constraint. Speech recognition determines **what
 | --- | --- | --- |
 | **Continuous audio** | 16 kHz PCM, bounded buffers, absolute sample offsets | Maintain a shared time reference for every inference path |
 | **Multilingual content** | Whisper large-v3 with configurable Qwen3-ASR routing | Recover language-aware utterances from speech windows |
-| **Multiple speakers** | CAM++ embeddings, session clustering, optional Nemotron 3 | Distinguish recurring voices without independent microphones |
+| **Multiple speakers** | CAM++ embeddings, calibrated LLR / VBx-HMM, optional Nemotron 3 | Distinguish recurring voices and abstain cleanly when evidence is ambiguous |
 | **Transcript integrity** | Content-first projection, overlap handling, revisioned review | Preserve the original words while resolving attribution |
 | **Meeting understanding** | Local LLM worker, PostgreSQL retrieval, evidence checks | Transform saved speech into traceable knowledge |
 
@@ -70,7 +56,7 @@ The important architectural decision is that **the text hypothesis, speaker hypo
 | | Capability | What it enables |
 | :---: | --- | --- |
 | 🎙️ | **Live meeting transcription** | Stream microphone audio to the recognition service and follow timestamped speech as the meeting unfolds. |
-| 👥 | **Speaker-aware conversations** | Organize utterances into speaker turns using acoustic embeddings, clustering, and optional independent diarization. |
+| 👥 | **Speaker-aware conversations** | Organize utterances into speaker turns using acoustic embeddings, calibrated probabilistic VBx-HMM attribution with explicit abstention, and optional independent diarization. |
 | 🌐 | **Multilingual recognition** | Detect spoken language or select a supported language, with a configurable Whisper–Qwen recognition pipeline. |
 | 🪪 | **Speaker profiles** | Enroll voice samples, associate recognized speakers with local profiles, and revise speaker labels during review. |
 | 🧩 | **Transcript review** | Edit saved text and speaker attribution while maintaining revision-aware meeting records and supporting evidence. |
@@ -104,7 +90,13 @@ The speaker path analyzes the same acoustic source without requiring the speech 
 
 A raw diarization channel is not automatically a permanent person identity. Session-level corroboration considers recurring acoustic observations, embedding consistency, activity margins and established speaker references. Provisional assignments and manual review provide distinct states for the evolving meeting record.
 
-**Implementation:** [`speech/diarization/`](speech/diarization/), [`sessions/channels/`](sessions/channels/), [`sessions/identity/`](sessions/identity/).
+To address common failure modes in live shared-microphone diarization, Synodos includes an opt-in **calibrated probabilistic speaker engine** (`MEETING_SPEAKER_ENGINE=probabilistic`) organized as a four-stage pipeline (`EvidenceCollector → CalibratedScorer → TemporalSpeakerInference → AbstentionGate`):
+
+- **Eliminating hard-threshold over-splitting:** Replaces raw cosine cutoffs with prior-balanced Logistic/Platt log-likelihood-ratio (LLR) calibration (plus optional closed-form Gaussian PLDA) and smooth duration attenuation, preventing natural intra-speaker drift or short utterances from fragmenting one person into multiple spurious IDs.
+- **Suppressing temporal flicker and recovering short turns:** Runs gap-aware HMM Forward filtering for causal online updates and Dirichlet-prior VBx-EM Forward-Backward smoothing on confirmation, automatically pruning redundant clusters while recovering brief turns from surrounding speaker continuity.
+- **Handling room/microphone domain shift and avoiding forced guesses:** Decouples calibration profiles per embedding backend (`camplus`, `ecapa_tdnn`), supports optional external-cohort Adaptive S-Norm (`MEETING_SPEAKER_COHORT_PATH`), and enforces an explicit posterior-and-margin **abstention gate** that defers ambiguous turns to `Unidentified Speaker` while preserving manual overrides, enrolled profiles, and independent diarization provenance.
+
+**Implementation:** [`speech/diarization/calibration.py`](speech/diarization/calibration.py), [`sessions/identity/probabilistic_speaker_engine.py`](sessions/identity/probabilistic_speaker_engine.py), [`tools/validation/calibrate_speaker_profile.py`](tools/validation/calibrate_speaker_profile.py), [`sessions/channels/`](sessions/channels/).
 
 ### 04 · Content-first speaker reconciliation
 
@@ -168,12 +160,13 @@ flowchart LR
     direction TB
     CAM["CAM++ embeddings"]
     PROFILE["Enrolled voiceprints"]
-    CLUSTER["Session speaker clustering"]
+    CAL["LLR / PLDA calibration + optional AS-Norm"]
+    VBX["VBx-HMM temporal inference (or legacy clustering)"]
     NEM["Optional Nemotron 3 stream"]
     ACT["Speaker activity + overlap"]
-    GATE["Channel corroboration + continuity"]
-    CAM --> CLUSTER --> GATE
-    PROFILE --> CLUSTER
+    GATE["Posterior abstention gate + corroboration"]
+    CAM --> CAL --> VBX --> GATE
+    PROFILE --> VBX
     NEM --> ACT --> GATE
   end
 
@@ -253,7 +246,7 @@ sequenceDiagram
       Voice-->>Fusion: Speaker embeddings and activity
     end
     Session->>Fusion: Confirmed text + source time
-    Fusion->>Fusion: Corroborate speakers, preserve wording
+    Fusion->>Fusion: Calibrated VBx-HMM attribution + abstention, preserve wording
     Fusion-->>Session: Speaker-aware caption projection
     Session-->>Socket: Versioned transcript snapshot
     Socket-->>Browser: Updated meeting view
@@ -271,7 +264,7 @@ sequenceDiagram
 | --- | --- | --- |
 | **Audio → inference** | Bounded buffer, absolute offsets, priority queue | Control load while maintaining one acoustic timebase |
 | **Preview → confirmed speech** | Speech coverage, temporal deduplication, commit guards | Establish a stable transcript progression |
-| **Channel → speaker identity** | CAM++ similarity, corroborated turns, stable session state | Separate an acoustic source from an asserted person |
+| **Channel → speaker identity** | CAM++ similarity, calibrated LLR / VBx-HMM posteriors, explicit abstention | Separate an acoustic source from an asserted person without forced misattribution |
 | **Speaker activity → caption** | Content-first, overlap-aware projection | Attach attribution without duplicating or rewriting words |
 | **Meeting → durable state** | Save queue, revisioned review, persisted evidence | Keep downstream analysis aligned with the saved record |
 | **Meeting → knowledge** | Independent AI jobs, retrieval scope, source checks | Connect model interpretation to verifiable conversation content |
@@ -435,6 +428,9 @@ Speech, speaker analysis, and intelligence services are controlled by environmen
 | `MEETING_ASR_DEVICE` | Speech-model inference device, such as `cuda`. |
 | `MEETING_HYBRID_QWEN_PYTHON` | Executable for the separately configured Qwen ASR worker. |
 | `MEETING_INDEPENDENT_DIARIZATION` | `off` or `nemotron3` for independent diarization. |
+| `MEETING_SPEAKER_ENGINE` | `legacy` (default) or `probabilistic` for the calibrated VBx-HMM speaker engine. |
+| `MEETING_SPEAKER_CALIBRATION_PATH` | Optional path to a fitted JSON `CalibrationProfile` for the active embedding backend. |
+| `MEETING_SPEAKER_COHORT_PATH` | Optional path to an external imposter cohort (`.json` or `.npy`) for Adaptive S-Norm. |
 | `MEETING_RECORD_AUDIO` | Enable source-audio recording for meetings. |
 | `MEETING_ASR_ADAPTIVE_AUDIO` | Enable optional adaptive processing for live ASR input. |
 | `MEETING_STORAGE_BACKEND` | `legacy` for local meeting files, or `postgres` for PostgreSQL. |
@@ -443,6 +439,22 @@ Speech, speaker analysis, and intelligence services are controlled by environmen
 | `MEETING_AI_ENDPOINT` | Address of the configured Ollama or compatible local model server. |
 | `MEETING_AI_TEXT_MODEL` | Model selected for language-based meeting analysis. |
 | `MEETING_AI_EMBEDDINGS` | Enable vector embeddings for the retrieval pipeline. |
+
+### Calibrated probabilistic speaker engine
+
+The probabilistic speaker engine is opt-in and reversible via environment variables. To enable it with built-in per-backend priors, or to fit a calibration profile on your own labeled trial data:
+
+~~~powershell
+$env:MEETING_SPEAKER_ENGINE = "probabilistic"
+
+# Optional: fit and evaluate a backend-specific calibration profile (Cllr / EER / ECE)
+uv run python tools/validation/calibrate_speaker_profile.py `
+  --trials path/to/identity_trials.json `
+  --model camplus `
+  --output path/to/camplus_cal.json
+
+$env:MEETING_SPEAKER_CALIBRATION_PATH = "path/to/camplus_cal.json"
+~~~
 
 ### Local meeting intelligence with PostgreSQL
 
