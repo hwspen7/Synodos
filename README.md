@@ -279,6 +279,7 @@ Synodos uses specialized models for distinct stages of processing. Model selecti
 | **Qwen3-ASR 1.7B** | Optional second ASR backend used by the language-routed hybrid recognition engine. |
 | **FunASR** | Speech processing components including voice activity detection, punctuation, and speaker modeling. |
 | **CAM++** | Default speaker embeddings for clustering and local voiceprint matching. |
+| **Probabilistic Speaker Engine (LLR / PLDA / VBx-HMM)** | Opt-in calibrated attribution layer with duration attenuation, optional external-cohort AS-Norm, Dirichlet cluster pruning, and explicit posterior abstention. |
 | **NVIDIA Nemotron 3 Diarization** | Configurable independent acoustic speaker-turn analysis. |
 | **ECAPA-TDNN / SpeechBrain** | Additional speaker-verification model for comparison and background evaluation. |
 | **Ollama** | Local language-model serving for summaries, structured analysis, translation, and meeting questions. |
@@ -512,7 +513,7 @@ pnpm type-check
 pnpm build-only
 ~~~
 
-GitHub Actions additionally exercises frontend integration, backend regressions, PostgreSQL storage, speech-model contracts, and release-safety checks. Private acoustic evaluation corpora and local model weights are maintained outside the repository.
+The speaker-attribution suite runs across both `legacy` and `probabilistic` engines without regressions, and the calibration CLI reports disjoint-holdout `Cllr`, `EER`, and `ECE` metrics. GitHub Actions additionally exercises frontend integration, backend regressions, PostgreSQL storage, speech-model contracts, and release-safety checks. Private acoustic evaluation corpora and local model weights are maintained outside the repository.
 
 ## Local-first data handling
 
