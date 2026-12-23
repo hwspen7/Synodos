@@ -53,7 +53,19 @@ from speech.audio.adaptive_audio import AdaptiveAudio
 from sessions.identity.speaker_birth_guard import tentative_new_clusters
 from speech.captions.coverage_retention import choose_safe_drop
 from speech.captions.quality_profile import (
-    quality_candidate_enabled, speaker_candidate_enabled,
+    probabilistic_speaker_engine_enabled,
+    quality_candidate_enabled,
+    speaker_calibration_path,
+    speaker_candidate_enabled,
+    speaker_cohort_path,
+)
+from speech.diarization.calibration import (
+    load_background_cohort,
+    load_calibration_profile,
+)
+from sessions.identity.probabilistic_speaker_engine import (
+    ProbabilisticSpeakerPipeline,
+    apply_probabilistic_speakers_to_items,
 )
 from speech.diarization.nemotron_activity import (
     activity_turns, choose_caption_speaker, choose_caption_speaker_from_turns,
@@ -2565,108 +2577,161 @@ class SessionProcessor(threading.Thread):
                         # CAM++ output until acoustic frames arrive. This
                         # also preserves legacy fallbacks on model failure.
                         item["speaker_diarization_source"] = "camplus_provisional"
-        # After the stream has established a new channel, revisit previously
-        # unresolved segments of that SAME channel. Require matching CAM++
-        # evidence, a strong activity share, and a strong speaker margin.
         channel_mapper = getattr(self, "_nemotron_channels", None)
-        restored_channels = (
-            backfill_confirmed_channels(
-                items, ordered, channel_mapper.labels,
-                channel_mapper.match_known,
-                effective_embeddings=effective_embeddings,
-            )
-            if channel_mapper is not None else {}
-        )
-        for segment_id, label in restored_channels.items():
-            self._independent_published[int(segment_id)] = int(label)
-        if official_turns is not None and channel_mapper is not None:
-            projected_channels = reconcile_final_channels(
-                items, ordered, official_turns, channel_mapper.labels, offset=self._independent_id_offset,
-            )
-            for segment_id, label in projected_channels.items():
-                self._independent_published[segment_id] = label
-        # MEETING_FUSED_SHORT_RECOVERY_V1
-        recovered_short = recover_fused_short_turns(
-            items, ordered, sample_rate=self.settings.sample_rate,
-        )
-        for segment_id, label in recovered_short.items():
-            self._independent_published[int(segment_id)] = int(label)
-        # A final speaker ID and CAM++ evidence are separate facts.
-        # Keep both, while persisting the displayed fusion decision.
-        self._fused_final_status = {}
-        for item, source in zip(items, ordered):
-            ident = item.get("speaker_id")
-            origin_kind = str(item.get("speaker_diarization_source") or "camplus")
-            if source.get("speaker_override"):
-                final_reason = "manual_override"
-                uncertain = False
-            elif source.get("matched_profile_id"):
-                final_reason = "registered_identity"
-                uncertain = False
-            elif type(ident) is not int or ident <= 0:
-                final_reason = "unresolved"
-                uncertain = True
-                item["speaker_status"] = "uncertain"
-            elif origin_kind == "camplus_bidirectional_recovery":
-                final_reason = "voice_recovered_provisional"
-                uncertain = True
-                item["speaker_status"] = "short_voice_recovered_provisional"
-            elif origin_kind == "nemotron3_backfilled":
-                final_reason = "independent_acoustic_backfilled_provisional"
-                uncertain = True
-                item["speaker_status"] = "acoustic_backfilled_provisional"
-            elif origin_kind == "nemotron3_channel_provisional":
-                final_reason = "independent_channel_provisional"
-                uncertain = True
-            elif origin_kind == "nemotron3":
-                final_reason = "independent_acoustic_assigned"
-                uncertain = False
-                item["speaker_status"] = "acoustic_primary"
-            elif origin_kind == "camplus_independent_unresolved":
-                final_reason = "camplus_provisional"
-                uncertain = True
-            else:
-                final_reason = "camplus_" + str(item.get("speaker_status") or "tentative")
-                uncertain = bool(source.get("speaker_uncertain", False))
-            item["speaker_uncertain"] = uncertain
-            item["speaker_final_resolution_status"] = final_reason
-            self._fused_final_status[int(item["id"])] = {
-                "speaker_status": item.get("speaker_status", "unknown"),
-                "speaker_uncertain": uncertain,
-                "speaker_diarization_source": origin_kind,
-                "speaker_final_resolution_status": final_reason,
-            }
-        phase07_speaker = speaker_stats(items)
-        # Resume an earlier match to an existing voice, never a placeholder.
-        restored = {}
-        for item, source in zip(items, ordered, strict=True):
-            saved = source.get("saved_provisional_id")
-            label = item["speaker_id"]
-            if ((type(label) is not int or label <= 0) and saved is not None
-                    and source.get("speaker_final_resolution_status") == PROVISIONAL_EXISTING):
-                item.update(speaker_id=saved, speaker_name=source["speaker_name"],
-                            speaker_status="uncertain", speaker_uncertain=True,
-                            speaker_final_resolution_status=PROVISIONAL_EXISTING)
-                restored[item["id"]] = saved
-        self._provisional_published = restored | assign_provisional_speakers(
-            items,
-            channel_labels=channel_mapper.labels if channel_mapper is not None else None,
-            channel_stream_start=origin,
-            voice_embeddings={
-                **{int(source["id"]): source["emb"] for source in ordered
-                   if source.get("emb") is not None},
-                **effective_embeddings,
-            },
-        )
-        for item in items:
-            if (item["id"] in self._provisional_published
-                    or item["speaker_final_resolution_status"] == ATTRIBUTION_DEFERRED):
-                self._fused_final_status[item["id"]].update(
-                    speaker_status=item["speaker_status"],
-                    speaker_name=item["speaker_name"],
-                    speaker_uncertain=True,
-                    speaker_final_resolution_status=item["speaker_final_resolution_status"],
+        if probabilistic_speaker_engine_enabled():
+            if official_turns is not None and channel_mapper is not None:
+                projected_channels = reconcile_final_channels(
+                    items, ordered, official_turns, channel_mapper.labels, offset=self._independent_id_offset,
                 )
+                for segment_id, label in projected_channels.items():
+                    self._independent_published[segment_id] = label
+            pipeline = getattr(self, "_probabilistic_speaker_pipeline", None)
+            if pipeline is None:
+                pipeline = ProbabilisticSpeakerPipeline(
+                    profile=load_calibration_profile(
+                        "camplus", speaker_calibration_path() or None
+                    ),
+                    background_cohort=load_background_cohort(
+                        speaker_cohort_path() or None
+                    ),
+                )
+                self._probabilistic_speaker_pipeline = pipeline
+            self._fused_final_status, prob_published = apply_probabilistic_speakers_to_items(
+                items,
+                ordered,
+                pipeline=pipeline,
+                sample_rate=self.settings.sample_rate,
+                effective_embeddings=effective_embeddings,
+                channel_bindings=channel_mapper.labels if channel_mapper is not None else None,
+                mode="vbx_hmm",
+            )
+            for segment_id, label in prob_published.items():
+                self._independent_published[int(segment_id)] = int(label)
+            restored = {}
+            for item, source in zip(items, ordered, strict=True):
+                saved = source.get("saved_provisional_id")
+                label = item["speaker_id"]
+                if ((type(label) is not int or label <= 0) and saved is not None
+                        and source.get("speaker_final_resolution_status") == PROVISIONAL_EXISTING):
+                    item.update(
+                        speaker_id=saved,
+                        speaker_name=source["speaker_name"],
+                        speaker_status="uncertain",
+                        speaker_uncertain=True,
+                        speaker_final_resolution_status=PROVISIONAL_EXISTING,
+                    )
+                    restored[item["id"]] = saved
+                    self._fused_final_status[item["id"]].update(
+                        speaker_status="uncertain",
+                        speaker_name=source["speaker_name"],
+                        speaker_uncertain=True,
+                        speaker_final_resolution_status=PROVISIONAL_EXISTING,
+                    )
+            self._provisional_published = restored
+            phase07_speaker = speaker_stats(items)
+        else:
+            # After the stream has established a new channel, revisit previously
+            # unresolved segments of that SAME channel. Require matching CAM++
+            # evidence, a strong activity share, and a strong speaker margin.
+            channel_mapper = getattr(self, "_nemotron_channels", None)
+            restored_channels = (
+                backfill_confirmed_channels(
+                    items, ordered, channel_mapper.labels,
+                    channel_mapper.match_known,
+                    effective_embeddings=effective_embeddings,
+                )
+                if channel_mapper is not None else {}
+            )
+            for segment_id, label in restored_channels.items():
+                self._independent_published[int(segment_id)] = int(label)
+            if official_turns is not None and channel_mapper is not None:
+                projected_channels = reconcile_final_channels(
+                    items, ordered, official_turns, channel_mapper.labels, offset=self._independent_id_offset,
+                )
+                for segment_id, label in projected_channels.items():
+                    self._independent_published[segment_id] = label
+            # MEETING_FUSED_SHORT_RECOVERY_V1
+            recovered_short = recover_fused_short_turns(
+                items, ordered, sample_rate=self.settings.sample_rate,
+            )
+            for segment_id, label in recovered_short.items():
+                self._independent_published[int(segment_id)] = int(label)
+            # A final speaker ID and CAM++ evidence are separate facts.
+            # Keep both, while persisting the displayed fusion decision.
+            self._fused_final_status = {}
+            for item, source in zip(items, ordered):
+                ident = item.get("speaker_id")
+                origin_kind = str(item.get("speaker_diarization_source") or "camplus")
+                if source.get("speaker_override"):
+                    final_reason = "manual_override"
+                    uncertain = False
+                elif source.get("matched_profile_id"):
+                    final_reason = "registered_identity"
+                    uncertain = False
+                elif type(ident) is not int or ident <= 0:
+                    final_reason = "unresolved"
+                    uncertain = True
+                    item["speaker_status"] = "uncertain"
+                elif origin_kind == "camplus_bidirectional_recovery":
+                    final_reason = "voice_recovered_provisional"
+                    uncertain = True
+                    item["speaker_status"] = "short_voice_recovered_provisional"
+                elif origin_kind == "nemotron3_backfilled":
+                    final_reason = "independent_acoustic_backfilled_provisional"
+                    uncertain = True
+                    item["speaker_status"] = "acoustic_backfilled_provisional"
+                elif origin_kind == "nemotron3_channel_provisional":
+                    final_reason = "independent_channel_provisional"
+                    uncertain = True
+                elif origin_kind == "nemotron3":
+                    final_reason = "independent_acoustic_assigned"
+                    uncertain = False
+                    item["speaker_status"] = "acoustic_primary"
+                elif origin_kind == "camplus_independent_unresolved":
+                    final_reason = "camplus_provisional"
+                    uncertain = True
+                else:
+                    final_reason = "camplus_" + str(item.get("speaker_status") or "tentative")
+                    uncertain = bool(source.get("speaker_uncertain", False))
+                item["speaker_uncertain"] = uncertain
+                item["speaker_final_resolution_status"] = final_reason
+                self._fused_final_status[int(item["id"])] = {
+                    "speaker_status": item.get("speaker_status", "unknown"),
+                    "speaker_uncertain": uncertain,
+                    "speaker_diarization_source": origin_kind,
+                    "speaker_final_resolution_status": final_reason,
+                }
+            phase07_speaker = speaker_stats(items)
+            # Resume an earlier match to an existing voice, never a placeholder.
+            restored = {}
+            for item, source in zip(items, ordered, strict=True):
+                saved = source.get("saved_provisional_id")
+                label = item["speaker_id"]
+                if ((type(label) is not int or label <= 0) and saved is not None
+                        and source.get("speaker_final_resolution_status") == PROVISIONAL_EXISTING):
+                    item.update(speaker_id=saved, speaker_name=source["speaker_name"],
+                                speaker_status="uncertain", speaker_uncertain=True,
+                                speaker_final_resolution_status=PROVISIONAL_EXISTING)
+                    restored[item["id"]] = saved
+            self._provisional_published = restored | assign_provisional_speakers(
+                items,
+                channel_labels=channel_mapper.labels if channel_mapper is not None else None,
+                channel_stream_start=origin,
+                voice_embeddings={
+                    **{int(source["id"]): source["emb"] for source in ordered
+                       if source.get("emb") is not None},
+                    **effective_embeddings,
+                },
+            )
+            for item in items:
+                if (item["id"] in self._provisional_published
+                        or item["speaker_final_resolution_status"] == ATTRIBUTION_DEFERRED):
+                    self._fused_final_status[item["id"]].update(
+                        speaker_status=item["speaker_status"],
+                        speaker_name=item["speaker_name"],
+                        speaker_uncertain=True,
+                        speaker_final_resolution_status=item["speaker_final_resolution_status"],
+                    )
         # Resumed captions keep their old acoustic namespace in the view.
         # They must not enter fusion against channels in the new stream.
         for item, source in zip(items, ordered, strict=True):
